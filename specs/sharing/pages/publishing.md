@@ -24,6 +24,8 @@ Anyone who opens the view link in a browser sees the uploaded page on the view o
 
 A zip is served as a site. It must include `index.html` at the zip root, or inside a single wrapping folder. Files next to that page (styles, scripts, images, fonts, and so on) are available at paths under the same view link, using the relative names they had in the zip. Opening the view link shows `index.html`.
 
+A view link that has lost its last slash opens the same page, by going to the link that has it.
+
 ### B4 — A single HTML body is the page 🟢 implemented
 
 When the agent sends HTML rather than a zip, that HTML is the page. The view link shows it. There are no other files on that share.
