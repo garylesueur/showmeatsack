@@ -25,9 +25,9 @@ if ! command -v vercel >/dev/null 2>&1; then
 fi
 
 vault="${OP_VAULT:-mep374l3cpdtzwibf5fswsimbi}"
+# KV_REST_API_* is not here on purpose: Vercel's Upstash integration sets it, and
+# pushing a copy deletes the one Vercel keeps up to date.
 keys=(
-  KV_REST_API_URL
-  KV_REST_API_TOKEN
   R2_ACCOUNT_ID
   R2_ACCESS_KEY_ID
   R2_SECRET_ACCESS_KEY

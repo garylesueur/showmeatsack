@@ -168,7 +168,8 @@ Development`, `show.imeatsack.com Preview`, and `show.imeatsack.com Production`.
 Same field names, different values. Local work uses Development only; Preview
 and Production are pushed to Vercel and are not for a laptop.
 
-Each deployed environment needs its own Redis (`KV_REST_API_*` or Upstash) and
+Each deployed environment needs Redis, which Vercel's Upstash integration sets
+(`KV_REST_API_*`, never copied into 1Password), and
 its own R2 bucket (`R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`,
 `R2_BUCKET_NAME`) so shares survive across instances. `BLOB_READ_WRITE_TOKEN`
 remains a fallback if R2 is unset.

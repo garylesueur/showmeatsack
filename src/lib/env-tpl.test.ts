@@ -61,6 +61,14 @@ describe("1Password env templates", () => {
     }
   });
 
+  it("leaves Redis to Vercel's Upstash integration", () => {
+    const sync = readFileSync(join(root, "scripts/sync-vercel-env.sh"), "utf8");
+    expect(sync).not.toMatch(/^\s*KV_REST_API_/m);
+    for (const file of Object.values(envTemplateFiles)) {
+      expect(readFileSync(join(root, file), "utf8")).not.toMatch(/^KV_REST_API_\w+=.+/m);
+    }
+  });
+
   it("pins local scripts to the Development item and only syncs Preview or Production to Vercel", () => {
     const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as {
       scripts: Record<string, string>;
