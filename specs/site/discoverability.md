@@ -89,7 +89,8 @@ outside public discovery indexes.
 ## Rules (Invariants)
 
 - Public copy always calls the product **show.imeatsack.com**. The tool is named `show.imeatsack.com`.
-- View URLs (`/s/…`) are not in the sitemap and are not offered for indexing.
+- View URLs (`/s/…`) are not in the sitemap and are not offered for indexing. A page on a
+  [custom domain](../sharing/domains/custom-domains.md) may be indexed at that domain (B16 there).
 - Keeping shares out of search never costs an agent the ability to read a link it was given.
   A share is kept unindexed, not unfetchable; secrecy comes from the link being unguessable,
   never from asking well-behaved fetchers to look away.

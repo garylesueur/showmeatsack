@@ -1,7 +1,7 @@
 ---
 id: sharing-domains-custom-domains
 area: Sharing / Domains
-status: future
+status: partial
 ---
 
 # Serving shares from your own domain
@@ -14,6 +14,9 @@ This spec extends [publishing a page](../pages/publishing.md) and changes the fr
 described in [publishing a document](../pages/documents.md) and
 [annotating a published page](../annotations/notes.md). Everything else about a share —
 create, the two links, replace, delete, expiry, size, rate limits — is unchanged.
+
+The first slice is for whoever runs the service: they point a domain at one page (B14, B15).
+Accounts adding their own domains (B1–B13) is still to come.
 
 ## Behaviours
 
@@ -109,6 +112,30 @@ A private share (B19 of [publishing](../pages/publishing.md)) served from an acc
 domain is still private, and is unlocked the same way. A custom domain never becomes a way
 round the rules on who may open a share.
 
+### B14 — The operator points a domain at one page 🟢 implemented
+
+Whoever runs the service can attach a domain to one published page. Opening the domain shows
+that page at its root, and a static site's other files open beneath it. The domain can be
+pointed at a different page later, and a page can have more than one domain. Replacing the
+page changes what the domain shows. Nobody else can attach, inspect or detach a domain.
+
+A domain that points at us but is not attached shows the generic missing-page screen. So does
+one whose page has been deleted. A custom domain never shows the product site or accepts
+publishing.
+
+### B15 — A page with a domain does not expire 🟢 implemented
+
+While at least one domain shows a page, the page stays up, on the domain and on its view
+link, and its status reports no expiry. When the last domain is detached or pointed
+elsewhere, the page expires 30 days later. A page that has already expired or been deleted
+cannot be given a domain. Deleting a page still takes it down at once, domain or not.
+
+### B16 — Search engines may list a page on its own domain 🟢 implemented
+
+A page opened on a custom domain does not ask search engines to leave it out. The same
+page's view link still does, so only the domain is listed, and so do missing pages. A page
+that itself asks not to be indexed is served as it was written.
+
 ## Rules (Invariants)
 
 - No host is served before control of it is proved, and no two accounts hold the same host.
@@ -162,6 +189,8 @@ round the rules on who may open a share.
 
 ## Open Questions
 
+- **Settled:** a page on a custom domain is offered to search engines (B16). Giving a page its
+  own address is choosing to publish it, unlike sending somebody an unguessable link.
 - **Blocks B6, B10:** Where does a plan live? lanyard records two fixed decisions that this
   idea contradicts — *one free plan, and no plan concept*, and *verification returns an
   account reference and nothing else*. Either each product carries its own plans keyed by

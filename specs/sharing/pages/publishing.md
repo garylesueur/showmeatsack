@@ -42,7 +42,7 @@ Using the manage token, the agent can delete the share. After that, the view lin
 
 ### B8 — The share expires 🟢 implemented
 
-If the agent does not set an expiry, the share lasts 30 days from create. The agent may choose a sooner expiry, never later than 30 days. After the expiry time, the view link no longer shows the uploaded page, without anyone acting. A new share is a new link.
+If the agent does not set an expiry, the share lasts 30 days from create. The agent may choose a sooner expiry, never later than 30 days. After the expiry time, the view link no longer shows the uploaded page, without anyone acting. A new share is a new link. A share shown on a [custom domain](../domains/custom-domains.md) does not expire while the domain is attached (B15 there).
 
 When expiry is known, the view link returns HTTP 410 with a branded “This share has expired” recovery page and an illustration of a meat sack beside an hourglass whose sand has run out. It tells the visitor to ask the sender to publish again and send a new link.
 

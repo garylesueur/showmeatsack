@@ -47,14 +47,15 @@ export type CreateShareResult = {
   viewUrl: string;
   manageUrl: string;
   manageToken: string;
-  expiresAt: string;
+  /** Null while a custom domain keeps the share up. */
+  expiresAt: string | null;
   status: "live";
 };
 
 export type ShareStatusResult = {
   shareId: string;
   status: "live" | "gone";
-  expiresAt: string;
+  expiresAt: string | null;
 };
 
 export type ViewFileResult = {
@@ -175,10 +176,14 @@ function urlsFor(
 }
 
 function isExpired(share: ShareRecord, now: Date): boolean {
-  return Date.parse(share.expiresAt) <= now.getTime();
+  return !share.domains?.length && Date.parse(share.expiresAt) <= now.getTime();
 }
 
-function isGone(share: ShareRecord, now: Date): boolean {
+function publicExpiry(share: ShareRecord): string | null {
+  return share.domains?.length ? null : share.expiresAt;
+}
+
+export function isGone(share: ShareRecord, now: Date): boolean {
   return Boolean(share.deletedAt) || isExpired(share, now);
 }
 
@@ -287,7 +292,7 @@ export function createShareService(deps: ShareServiceDeps) {
     if (isGone(share, deps.now())) {
       return { shareId: share.id, status: "gone", expiresAt: share.expiresAt };
     }
-    return { shareId: share.id, status: "live", expiresAt: share.expiresAt };
+    return { shareId: share.id, status: "live", expiresAt: publicExpiry(share) };
   }
 
   async function replace(
@@ -321,6 +326,13 @@ export function createShareService(deps: ShareServiceDeps) {
       delete share.preview;
     }
     share.revision = randomBytes(16).toString("base64url");
+    // Writing files takes a while. A domain attached or detached meanwhile must
+    // survive this save, or the page would expire underneath its domain.
+    const latest = await deps.store.getById(share.id);
+    if (latest) {
+      share.domains = latest.domains;
+      share.expiresAt = latest.expiresAt;
+    }
     await deps.store.save(share);
     const urls = urlsFor(
       deps.publicBaseUrl,
@@ -332,7 +344,7 @@ export function createShareService(deps: ShareServiceDeps) {
       viewUrl: urls.viewUrl,
       manageUrl: urls.manageUrl,
       manageToken: share.manageToken,
-      expiresAt: share.expiresAt,
+      expiresAt: publicExpiry(share),
       status: "live",
     };
   }
@@ -349,6 +361,7 @@ export function createShareService(deps: ShareServiceDeps) {
       return { status: "gone" };
     }
     share.deletedAt = deps.now().toISOString();
+    delete share.domains;
     await deps.files.deleteAll(share.id);
     await deps.store.save(share);
     return { status: "gone" };

@@ -65,7 +65,19 @@ export const INTERNAL_ERROR_SHARE_HTML = `<!doctype html>
 export type ViewResponseContext = {
   request: Request;
   shareId: string;
+  /** Set when the share is the homepage of a custom domain, e.g. https://example.com */
+  domainOrigin?: string;
 };
+
+function revisionPath(context: ViewResponseContext): string {
+  return context.domainOrigin ? "/" : `/s/${encodeURIComponent(context.shareId)}/`;
+}
+
+function openGraphUrls(context: ViewResponseContext): { pageUrl: string; imageUrl: string } {
+  const urls = shareOpenGraphUrls(viewPublicOrigin(), context.shareId);
+  // The picture stays on the view host, where the renderer is.
+  return context.domainOrigin ? { ...urls, pageUrl: `${context.domainOrigin}/` } : urls;
+}
 
 function htmlPage(status: number, body: string): Response {
   return new Response(body, {
@@ -94,7 +106,7 @@ export function responseForView(result: ViewResult, context?: ViewResponseContex
     const markdown = new TextDecoder().decode(result.bytes);
     const html = renderMarkdownDocument(markdown);
     if (context && isLinkPreviewCrawler(context.request.headers.get("user-agent"))) {
-      const urls = shareOpenGraphUrls(viewPublicOrigin(), context.shareId);
+      const urls = openGraphUrls(context);
       const withMeta = withOpenGraphMeta(html, {
         title: titleFromHtml(html),
         description: descriptionFromHtml(html),
@@ -103,7 +115,10 @@ export function responseForView(result: ViewResult, context?: ViewResponseContex
       });
       return htmlPage(200, withMeta);
     }
-    return htmlPage(200, context ? withShareViewer(html, context.shareId, result.revision) : html);
+    return htmlPage(
+      200,
+      context ? withShareViewer(html, revisionPath(context), result.revision) : html,
+    );
   }
 
   const isHtml = result.contentType.toLowerCase().includes("text/html");
@@ -115,7 +130,7 @@ export function responseForView(result: ViewResult, context?: ViewResponseContex
     html &&
     (result.preview || isLinkPreviewCrawler(context.request.headers.get("user-agent")))
   ) {
-    const urls = shareOpenGraphUrls(viewPublicOrigin(), context.shareId);
+    const urls = openGraphUrls(context);
     const withMeta = withOpenGraphMeta(html, {
       title: result.preview?.title ?? titleFromHtml(html),
       description: result.preview?.description ?? descriptionFromHtml(html),
@@ -127,11 +142,14 @@ export function responseForView(result: ViewResult, context?: ViewResponseContex
       200,
       isLinkPreviewCrawler(context.request.headers.get("user-agent"))
         ? withMeta
-        : withShareViewer(withMeta, context.shareId, result.revision),
+        : withShareViewer(withMeta, revisionPath(context), result.revision),
     );
   }
   if (html && (context || legacyMarkdown)) {
-    return htmlPage(200, context ? withShareViewer(html, context.shareId, result.revision) : html);
+    return htmlPage(
+      200,
+      context ? withShareViewer(html, revisionPath(context), result.revision) : html,
+    );
   }
 
   return new Response(Buffer.from(result.bytes), {

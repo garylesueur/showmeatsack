@@ -77,4 +77,31 @@ describe("share host isolation", () => {
       kind: "not_found",
     });
   });
+
+  it("custom domains B14 — a custom domain never reaches the product", () => {
+    const input = { host: "Example.com.", search: "", productOrigin: product, viewOrigin: view };
+    for (const pathname of ["/", "/style.css", "/api/v1/shares", "/mcp", "/s/shareid1/"]) {
+      expect(shareHostDecision({ ...input, pathname })).toEqual({
+        kind: "custom_domain",
+        pathname: `/on-domain${pathname}`,
+      });
+    }
+    expect(shareHostDecision({ ...input, pathname: "/lost-meatsack.webp" })).toEqual({
+      kind: "next",
+    });
+  });
+
+  it("custom domains B14 — deployment, sibling and local hosts are not custom domains", () => {
+    for (const host of ["showmeatsack-abc.vercel.app", "imeatsack.com", "127.0.0.1", "localhost"]) {
+      expect(
+        shareHostDecision({
+          host,
+          pathname: "/",
+          search: "",
+          productOrigin: product,
+          viewOrigin: view,
+        }),
+      ).toEqual({ kind: "next" });
+    }
+  });
 });

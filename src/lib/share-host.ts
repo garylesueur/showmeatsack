@@ -1,6 +1,7 @@
 export type ShareHostDecision =
   | { kind: "next" }
   | { kind: "redirect"; location: string }
+  | { kind: "custom_domain"; pathname: string }
   | { kind: "not_found" };
 
 export function hostnameFromOrigin(origin: string): string {
@@ -8,7 +9,10 @@ export function hostnameFromOrigin(origin: string): string {
 }
 
 export function hostnameFromHostHeader(host: string): string {
-  const trimmed = host.trim().toLowerCase();
+  const trimmed = host
+    .trim()
+    .toLowerCase()
+    .replace(/\.(?=:\d+$|$)/, "");
   if (trimmed.startsWith("[")) {
     const end = trimmed.indexOf("]");
     if (end !== -1) {
@@ -24,6 +28,31 @@ export function hostnameFromHostHeader(host: string): string {
   }
   return trimmed;
 }
+
+/** Where middleware sends every request that arrives on a custom domain. */
+export const CUSTOM_DOMAIN_ROUTE = "/on-domain";
+
+const OWN_DOMAINS = ["imeatsack.com", "vercel.app", "localhost"];
+
+/**
+ * A public hostname that is not one of ours. Our own hosts, deployment URLs and
+ * local addresses can never be attached to a share, nor be served as one.
+ */
+export function isCustomDomain(
+  hostname: string,
+  origins: { productOrigin: string; viewOrigin: string },
+): boolean {
+  return (
+    /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$/.test(hostname) &&
+    hostname.length <= 253 &&
+    hostname !== hostnameFromOrigin(origins.productOrigin) &&
+    hostname !== hostnameFromOrigin(origins.viewOrigin) &&
+    !OWN_DOMAINS.some((own) => hostname === own || hostname.endsWith(`.${own}`))
+  );
+}
+
+// Recovery pages need their public illustrations on hosts that only serve shares.
+const RECOVERY_ASSETS = ["/lost-meatsack.webp", "/expired-meatsack.webp", "/silicon-failure.png"];
 
 export function shareHostDecision(input: {
   host: string;
@@ -50,12 +79,15 @@ export function shareHostDecision(input: {
     };
   }
 
-  // Recovery pages need their public illustrations on the isolated share host.
+  if (isCustomDomain(requestHost, input)) {
+    return RECOVERY_ASSETS.includes(input.pathname)
+      ? { kind: "next" }
+      : { kind: "custom_domain", pathname: `${CUSTOM_DOMAIN_ROUTE}${input.pathname}` };
+  }
+
   if (
     onView &&
-    (isSharePath ||
-      input.pathname === "/lost-meatsack.webp" ||
-      input.pathname === "/expired-meatsack.webp")
+    (isSharePath || input.pathname === "/favicon.ico" || RECOVERY_ASSETS.includes(input.pathname))
   ) {
     return { kind: "next" };
   }
