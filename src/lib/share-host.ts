@@ -63,13 +63,23 @@ export function shareHostDecision(input: {
 }): ShareHostDecision {
   const productHost = hostnameFromOrigin(input.productOrigin);
   const viewHost = hostnameFromOrigin(input.viewOrigin);
+  const requestHost = hostnameFromHostHeader(input.host);
+  const onView = requestHost === viewHost;
+  const onProduct = requestHost === productHost;
+
+  // People drop the last slash when they copy a link. Without it a browser looks
+  // for the page's own styles, images and links one folder too high.
+  if ((onView || onProduct) && /^\/s\/[^/]+$/.test(input.pathname)) {
+    return {
+      kind: "redirect",
+      location: `${input.viewOrigin}${input.pathname}/${input.search}`,
+    };
+  }
+
   if (productHost === viewHost) {
     return { kind: "next" };
   }
 
-  const requestHost = hostnameFromHostHeader(input.host);
-  const onView = requestHost === viewHost;
-  const onProduct = requestHost === productHost;
   const isSharePath = input.pathname === "/s" || input.pathname.startsWith("/s/");
 
   if (onProduct && isSharePath) {

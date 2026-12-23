@@ -78,6 +78,35 @@ describe("share host isolation", () => {
     });
   });
 
+  /*
+  Bug (2026-12-23): a view link without its last slash showed an unstyled page.
+  Root cause: relative files resolved against /s/ instead of /s/{shareId}/.
+  */
+  it("B3 — a view link without its last slash goes to the one with it", () => {
+    const input = { search: "?x=1", productOrigin: product, viewOrigin: view };
+    for (const host of ["s.imeatsack.com", "show.imeatsack.com"]) {
+      expect(shareHostDecision({ ...input, host, pathname: "/s/shareid1" })).toEqual({
+        kind: "redirect",
+        location: "https://s.imeatsack.com/s/shareid1/?x=1",
+      });
+    }
+    for (const pathname of ["/s/shareid1/", "/s/shareid1/style.css"]) {
+      expect(shareHostDecision({ ...input, host: "s.imeatsack.com", pathname })).toEqual({
+        kind: "next",
+      });
+    }
+    const local = "http://localhost:3000";
+    expect(
+      shareHostDecision({
+        host: "localhost:3000",
+        pathname: "/s/shareid1",
+        search: "",
+        productOrigin: local,
+        viewOrigin: local,
+      }),
+    ).toEqual({ kind: "redirect", location: `${local}/s/shareid1/` });
+  });
+
   it("custom domains B14 — a custom domain never reaches the product", () => {
     const input = { host: "Example.com.", search: "", productOrigin: product, viewOrigin: view };
     for (const pathname of ["/", "/style.css", "/api/v1/shares", "/mcp", "/s/shareid1/"]) {
