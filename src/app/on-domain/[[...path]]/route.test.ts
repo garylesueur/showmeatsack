@@ -95,6 +95,18 @@ describe("custom domains", () => {
     await domains.attach("example.com", "share1");
     const body = await (await open("example.com", undefined, "Slackbot-LinkExpanding 1.0")).text();
     expect(body).toContain('content="https://example.com/"');
+
+    await shares.replace("share1", "managetoken1", {
+      zipBase64: zipBase64({
+        "index.html": "<p>Home</p>",
+        "notes/about.html": '<meta property="og:image" content="card.png"><p>About</p>',
+      }),
+    });
+    const inner = await (
+      await open("example.com", ["notes", "about.html"], "Slackbot-LinkExpanding 1.0")
+    ).text();
+    expect(inner).toContain('content="https://example.com/notes/about.html"');
+    expect(inner).toContain('content="https://example.com/notes/card.png"');
   });
 
   it("B14 — repointing shows the new page and restarts the old one's expiry", async () => {

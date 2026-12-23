@@ -106,7 +106,16 @@ Create and replace return a manage URL that names the share and a manage token t
 
 ### B17 — A link preview shows the page 🟢 implemented
 
-When the view link is pasted into Slack or another app that fetches a link preview, the preview image is a picture of that share’s uploaded page — not the show.imeatsack.com homepage, and not another share. If a picture cannot be taken, the preview still names that page (its title or visible text), never another share and never the product homepage. A person who opens the same link in a browser sees the uploaded page with the small viewer badge and update notice (B22–B23). Link-preview crawlers receive no viewer controls. Building that image is expensive, so it is built once and reused rather than rebuilt for every crawler that asks, and only so many can be built at once.
+When the view link is pasted into Slack or another app that fetches a link preview, the preview image is a picture of that share’s uploaded page — not the show.imeatsack.com homepage, and not another share. A link to another page inside a zip share (`/s/<id>/kaur.html`, or a page in a folder) previews that page: its own title, description, address and picture. The front page keeps the share’s own address. If a picture cannot be taken, the preview still names that page (its title or visible text), never another share and never the product homepage. A person who opens the same link in a browser sees the uploaded page with the small viewer badge and update notice (B22–B23). Link-preview crawlers receive no viewer controls. Building that image is expensive, so it is built once and reused rather than rebuilt for every crawler that asks, and only so many can be built at once.
+
+### B25 — An author’s own preview tags win 🟢 implemented
+
+A page can carry its own `og:*` and `twitter:*` tags. Those are kept, and the service only
+fills in the ones the page leaves out, so an app that reads the first tag it finds still sees
+the author’s. If the page names its own `og:image`, the service adds no image of its own —
+no image type, width, height or `twitter:image` beside it. An author cannot know the view
+link before publishing, so a relative `og:image` or `og:url` in the page is resolved against
+that page’s address in the share.
 
 ### B18 — Trying it on the home page needs no account 🔵 future
 
@@ -225,8 +234,8 @@ Shares published before version tracking was introduced are also checked for upd
 - The agent tool is named **show.imeatsack.com**. View links are on `https://s.imeatsack.com`. The product stays on `https://show.imeatsack.com`.
 - User-facing copy calls the product **show.imeatsack.com**.
 - A zip’s homepage is `index.html` at the zip root, or inside a single wrapping folder (the usual “zip a folder” case). Relative files in that zip are part of the same share.
-- A person opening the view link receives the published page with the small viewer badge and availability notice (B22–B23). Open Graph tags are only added for link-preview crawlers; viewer controls are not added to crawler responses.
-- A link preview for one view link never shows another share’s page.
+- A person opening the view link receives the published page with the small viewer badge and availability notice (B22–B23). Open Graph tags are only added for link-preview crawlers, apart from a share with a stored preview image (a QR code), whose front page carries them for everyone; viewer controls are not added to crawler responses. Tags the page already has are never duplicated or overridden (B25).
+- A link preview for one view link never shows another share’s page, and a link to one page of a share never previews a different page of it.
 - Replace changes the files only. Expiry stays as it was at create.
 - After a successful replace, the next open of the view link shows the new page.
 - An expired view link shows a branded expiry recovery page. An unknown or deleted link shows the same generic missing-page recovery screen as a missing or refused file path. Both offer guidance, the homepage and the meatsack products. Neither reveals another share.
@@ -335,7 +344,7 @@ Shares published before version tracking was introduced are also checked for upd
 ## User Flows
 
 - **F1 — Publish and manage:** [contract](./publishing.flow.yaml) · [diagram](./publishing.flow.mmd) — covers B1, B5–B12, B15, B16
-- **F2 — Visitor opens the view link:** [contract](./publishing.flow.yaml) · [diagram](./publishing.flow.mmd) — covers B2–B5, B8, B10, B13, B14, B17
+- **F2 — Visitor opens the view link:** [contract](./publishing.flow.yaml) · [diagram](./publishing.flow.mmd) — covers B2–B5, B8, B10, B13, B14, B17, B25
 
 ## Open Questions
 

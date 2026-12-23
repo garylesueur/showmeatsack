@@ -73,10 +73,18 @@ function revisionPath(context: ViewResponseContext): string {
   return context.domainOrigin ? "/" : `/s/${encodeURIComponent(context.shareId)}/`;
 }
 
-function openGraphUrls(context: ViewResponseContext): { pageUrl: string; imageUrl: string } {
-  const urls = shareOpenGraphUrls(viewPublicOrigin(), context.shareId);
-  // The picture stays on the view host, where the renderer is.
-  return context.domainOrigin ? { ...urls, pageUrl: `${context.domainOrigin}/` } : urls;
+function openGraphUrls(
+  context: ViewResponseContext,
+  pagePath: string,
+): { pageUrl: string; imageUrl: string } {
+  const urls = shareOpenGraphUrls(viewPublicOrigin(), context.shareId, pagePath);
+  if (!context.domainOrigin) {
+    return urls;
+  }
+  // The page is named at its own domain. The picture stays on the view host,
+  // where the renderer is.
+  const { pageUrl: shareRoot } = shareOpenGraphUrls(viewPublicOrigin(), context.shareId);
+  return { ...urls, pageUrl: `${context.domainOrigin}/${urls.pageUrl.slice(shareRoot.length)}` };
 }
 
 function htmlPage(status: number, body: string): Response {
@@ -106,7 +114,7 @@ export function responseForView(result: ViewResult, context?: ViewResponseContex
     const markdown = new TextDecoder().decode(result.bytes);
     const html = renderMarkdownDocument(markdown);
     if (context && isLinkPreviewCrawler(context.request.headers.get("user-agent"))) {
-      const urls = openGraphUrls(context);
+      const urls = openGraphUrls(context, result.path);
       const withMeta = withOpenGraphMeta(html, {
         title: titleFromHtml(html),
         description: descriptionFromHtml(html),
@@ -130,7 +138,7 @@ export function responseForView(result: ViewResult, context?: ViewResponseContex
     html &&
     (result.preview || isLinkPreviewCrawler(context.request.headers.get("user-agent")))
   ) {
-    const urls = openGraphUrls(context);
+    const urls = openGraphUrls(context, result.path);
     const withMeta = withOpenGraphMeta(html, {
       title: result.preview?.title ?? titleFromHtml(html),
       description: result.preview?.description ?? descriptionFromHtml(html),

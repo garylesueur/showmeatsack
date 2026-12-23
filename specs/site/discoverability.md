@@ -12,7 +12,7 @@ Public pages tell search engines, answer engines, and agents what show.imeatsack
 
 ### B1 — Home carries ordinary share metadata 🟢 implemented
 
-The home page has a title, description, canonical URL, Open Graph tags, a large share image, and structured data naming show.imeatsack.com. Sharing the home URL in chat or on social media shows that card.
+The home page has a title, description, canonical URL, Open Graph tags, a large share image, and structured data naming show.imeatsack.com. Sharing the home URL in chat or on social media shows that card. A view link does not show this card: it previews the page it points at, as described in [publishing a page](../sharing/pages/publishing.md) B17 and B25.
 
 Browser tabs and phone home-screen bookmarks use the product’s Meatsack
 character icon and its ask, show, or share badge. `public/plugin-icon.png` owns
@@ -115,7 +115,6 @@ _None._
 
 ## Future Considerations
 
-- Per-share Open Graph cards if sharing a view link in Slack becomes common. A raw uploaded page is the page; a product card would be a different choice.
 - A plain-text reading of a share, offered from the view link the way the MCP guide offers
   one. Considered and deliberately not built: an agent handed a link fetches that link and
   does not go looking for other formats, and the capable ones already reduce a page to text

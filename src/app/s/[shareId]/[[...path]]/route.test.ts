@@ -6,7 +6,7 @@ Root cause: the share route allowed rendering exceptions to escape to the platfo
 These tests lock the fix: unexpected failures show the branded recovery screen without leaking details.
 Spec context: sharing/pages/publishing error handling.
 */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMemoryFileStore } from "@/lib/file-store";
 import { SHARE_MAX_BYTES } from "@/lib/schema";
 import { createMemoryShareStore } from "@/lib/share-store";
@@ -231,5 +231,105 @@ describe("GET /s/[shareId]", () => {
     expect(isShareServiceError(created)).toBe(true);
     const response = await view("shareid1");
     expect(response.status).toBe(404);
+  });
+});
+
+/*
+Regression — a link preview for a page inside a multi-page share describes that page.
+
+Bug (2026-12-23): sharing /s/<id>/kaur.html unfurled with that page's title but the front
+page's address and image, and an author's own og:* tags were ignored.
+Root cause: og:url and og:image were always built for the share root, and the service's tags
+went in ahead of the author's, so apps that read the first tag used ours.
+Spec context: sharing/pages/publishing B17 and B25.
+*/
+async function crawl(path: string[] | undefined): Promise<string> {
+  const response = await GET(
+    new Request(`https://s.imeatsack.com/s/shareid1/${path?.join("/") ?? ""}`, {
+      headers: { "user-agent": "WhatsApp/2.23" },
+    }),
+    { params: Promise.resolve({ shareId: "shareid1", path }) },
+  );
+  expect(response.status).toBe(200);
+  return response.text();
+}
+
+function metaContents(html: string, key: string): string[] {
+  const pattern = new RegExp(`<meta\\b[^>]*(?:property|name)="${key}"[^>]*>`, "gi");
+  return [...html.matchAll(pattern)].map((match) => match[0].match(/content="([^"]*)"/)?.[1] ?? "");
+}
+
+async function createSite() {
+  vi.stubEnv("VIEW_PUBLIC_BASE_URL", "https://s.imeatsack.com");
+  const shares = installTestShareService();
+  await shares.create({
+    zipBase64: zipBase64({
+      "index.html": "<html><head><title>Front</title></head><body>Home</body></html>",
+      "kaur.html": "<html><head><title>Kaur</title></head><body>Kaur page</body></html>",
+      "own.html": `<html><head><title>Own</title>
+<meta property="og:title" content="Author title">
+<meta property="og:url" content="own.html">
+<meta property="og:image" content="pics/card.png">
+</head><body>Own page</body></html>`,
+      "blog/post.md": "# Post\n\nWords.",
+    }),
+  });
+}
+
+describe("GET /s/[shareId]/<page> for a link-preview crawler", () => {
+  afterEach(() => {
+    clearInstalledService();
+    vi.unstubAllEnvs();
+  });
+
+  it("B17 — an inner page's preview has that page's address and image", async () => {
+    await createSite();
+    const body = await crawl(["kaur.html"]);
+    expect(metaContents(body, "og:title")).toEqual(["Kaur"]);
+    expect(metaContents(body, "og:url")).toEqual(["https://s.imeatsack.com/s/shareid1/kaur.html"]);
+    expect(metaContents(body, "og:image")).toEqual([
+      "https://s.imeatsack.com/s/shareid1/opengraph-image?page=kaur.html",
+    ]);
+    expect(metaContents(body, "twitter:image")).toEqual([
+      "https://s.imeatsack.com/s/shareid1/opengraph-image?page=kaur.html",
+    ]);
+  });
+
+  it("B17 — an inner markdown page in a folder has its own address and image", async () => {
+    await createSite();
+    const body = await crawl(["blog", "post.md"]);
+    expect(metaContents(body, "og:title")).toEqual(["Post"]);
+    expect(metaContents(body, "og:url")).toEqual([
+      "https://s.imeatsack.com/s/shareid1/blog/post.md",
+    ]);
+    expect(metaContents(body, "og:image")).toEqual([
+      "https://s.imeatsack.com/s/shareid1/opengraph-image?page=blog%2Fpost.md",
+    ]);
+  });
+
+  it("B17 — the front page keeps the share root address and image", async () => {
+    await createSite();
+    const bodies = await Promise.all([crawl(undefined), crawl(["index.html"])]);
+    for (const body of bodies) {
+      expect(metaContents(body, "og:url")).toEqual(["https://s.imeatsack.com/s/shareid1/"]);
+      expect(metaContents(body, "og:image")).toEqual([
+        "https://s.imeatsack.com/s/shareid1/opengraph-image",
+      ]);
+    }
+  });
+
+  it("B25 — an author's own preview tags win, with relative addresses made absolute", async () => {
+    await createSite();
+    const body = await crawl(["own.html"]);
+    expect(metaContents(body, "og:title")).toEqual(["Author title"]);
+    expect(metaContents(body, "og:url")).toEqual(["https://s.imeatsack.com/s/shareid1/own.html"]);
+    expect(metaContents(body, "og:image")).toEqual([
+      "https://s.imeatsack.com/s/shareid1/pics/card.png",
+    ]);
+    expect(metaContents(body, "og:image:width")).toEqual([]);
+    expect(metaContents(body, "og:image:type")).toEqual([]);
+    expect(metaContents(body, "twitter:image")).toEqual([]);
+    expect(metaContents(body, "og:description")).toHaveLength(1);
+    expect(metaContents(body, "og:site_name")).toEqual(["show.imeatsack.com"]);
   });
 });

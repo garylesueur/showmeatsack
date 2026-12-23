@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMemoryFileStore } from "@/lib/file-store";
 import { createMemoryShareStore } from "@/lib/share-store";
 import { EXPIRED_SHARE_HTML, NOT_FOUND_SHARE_HTML } from "@/lib/share-view-response";
-import { installTestShareService } from "@/lib/share-test-helpers";
+import { installTestShareService, zipBase64 } from "@/lib/share-test-helpers";
 import { createShareService } from "@/lib/shares";
 import { sharePreviewCaptures } from "@/lib/share-preview-limit";
 import { screenshotHtmlPreview } from "@/lib/share-preview-image";
@@ -21,8 +21,9 @@ function clearInstalledService() {
   delete globalForShares.showmeatsackShares;
 }
 
-async function preview(shareId: string): Promise<Response> {
-  return GET(new Request(`https://s.imeatsack.com/s/${shareId}/opengraph-image`), {
+async function preview(shareId: string, page?: string): Promise<Response> {
+  const query = page === undefined ? "" : `?page=${encodeURIComponent(page)}`;
+  return GET(new Request(`https://s.imeatsack.com/s/${shareId}/opengraph-image${query}`), {
     params: Promise.resolve({ shareId }),
   });
 }
@@ -127,5 +128,61 @@ describe("GET /s/[shareId]/opengraph-image", () => {
         sharePreviewCaptures.leave();
       }
     }
+  });
+
+  it("B17 — a page parameter pictures that page, with assets beside it", async () => {
+    const shares = installTestShareService();
+    await shares.create({
+      zipBase64: zipBase64({
+        "index.html": "<title>Front</title><p>Front page</p>",
+        "style.css": "p{color:red}",
+        "blog/post.html":
+          '<link rel="stylesheet" href="../style.css"><link rel="stylesheet" href="post.css"><p>Inner page</p><img src="pic.png">',
+        "blog/post.css": "body{background:url(bg.png)}",
+        "blog/pic.png": new Uint8Array([1, 2, 3]),
+        "blog/bg.png": new Uint8Array([4, 5, 6]),
+      }),
+    });
+    capture.mockResolvedValue(new Uint8Array([9]));
+
+    const response = await preview("shareid1", "blog/post.html");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("image/png");
+    const html = capture.mock.calls[0]?.[0] ?? "";
+    expect(html).toContain("Inner page");
+    expect(html).not.toContain("Front page");
+    expect(html).toContain("p{color:red}");
+    expect(html).toContain(`data:image/png;base64,${Buffer.from([1, 2, 3]).toString("base64")}`);
+    expect(html).toContain(`data:image/png;base64,${Buffer.from([4, 5, 6]).toString("base64")}`);
+  });
+
+  it("B17 — without a page parameter the front page is pictured", async () => {
+    const shares = installTestShareService();
+    await shares.create({
+      zipBase64: zipBase64({
+        "index.html": "<p>Front page</p>",
+        "kaur.html": "<p>Kaur page</p>",
+      }),
+    });
+    capture.mockResolvedValue(new Uint8Array([9]));
+    expect((await preview("shareid1")).status).toBe(200);
+    expect(capture.mock.calls[0]?.[0]).toContain("Front page");
+  });
+
+  it("B17 — a missing, unsafe, or non-page path gets the normal not-found response", async () => {
+    const shares = installTestShareService();
+    await shares.create({
+      zipBase64: zipBase64({
+        "index.html": "<p>Front page</p>",
+        "style.css": "p{color:red}",
+        "pic.png": new Uint8Array([1, 2, 3]),
+      }),
+    });
+    const pages = ["missing.html", "../index.html", "style.css", "pic.png"];
+    const responses = await Promise.all(pages.map((page) => preview("shareid1", page)));
+    expect(responses.map((response) => response.status)).toEqual([404, 404, 404, 404]);
+    const bodies = await Promise.all(responses.map((response) => response.text()));
+    expect(new Set(bodies)).toEqual(new Set([NOT_FOUND_SHARE_HTML]));
+    expect(capture).not.toHaveBeenCalled();
   });
 });

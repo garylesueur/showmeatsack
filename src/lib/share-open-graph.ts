@@ -1,6 +1,7 @@
 import { SHARE_MAX_BYTES } from "./schema";
 import { SITE_TAGLINE, SITE_TITLE } from "./agent-docs";
 import type { StoredFile } from "./file-store";
+import { isMarkdownContentType } from "./mime";
 import { normalizeSharePath } from "./site-paths";
 
 export const SHARE_OPENGRAPH_PATH = "opengraph-image";
@@ -18,40 +19,47 @@ export type ShareOpenGraph = {
   imageSize?: { width: number; height: number };
 };
 
+const FRONT_PAGE_PATHS = new Set(["index.html", "index.md"]);
+
+/**
+ * The address and preview image of one page in a share. The front page keeps
+ * the share root; any other page names itself, and its image is asked for with
+ * `?page=` so each page is pictured rather than the front page.
+ */
 export function shareOpenGraphUrls(
   origin: string,
   shareId: string,
+  pagePath = "index.html",
 ): { pageUrl: string; imageUrl: string } {
-  const base = origin.replace(/\/$/, "");
+  const root = `${origin.replace(/\/$/, "")}/s/${shareId}/`;
+  if (FRONT_PAGE_PATHS.has(pagePath)) {
+    return { pageUrl: root, imageUrl: `${root}${SHARE_OPENGRAPH_PATH}` };
+  }
   return {
-    pageUrl: `${base}/s/${shareId}/`,
-    imageUrl: `${base}/s/${shareId}/${SHARE_OPENGRAPH_PATH}`,
+    pageUrl: `${root}${pagePath.split("/").map(encodeURIComponent).join("/")}`,
+    imageUrl: `${root}${SHARE_OPENGRAPH_PATH}?page=${encodeURIComponent(pagePath)}`,
   };
+}
+
+/** Pages get a link preview; stylesheets, images and other assets do not. */
+export function isSharePageContentType(contentType: string): boolean {
+  return isMarkdownContentType(contentType) || contentType.toLowerCase().includes("text/html");
 }
 
 export function titleFromHtml(html: string): string {
   const titled = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-  const fromTitle = titled?.[1]
-    ?.replace(/<[^>]+>/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  const fromTitle = textOf(titled?.[1]);
   if (fromTitle) {
     return fromTitle;
   }
   const heading = html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i);
-  const fromHeading = heading?.[1]
-    ?.replace(/<[^>]+>/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  const fromHeading = textOf(heading?.[1]);
   if (fromHeading) {
     return fromHeading;
   }
-  const visible = html
-    .replace(/<script\b[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style\b[\s\S]*?<\/style>/gi, " ")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  const visible = textOf(
+    html.replace(/<script\b[\s\S]*?<\/script>/gi, " ").replace(/<style\b[\s\S]*?<\/style>/gi, " "),
+  );
   if (visible) {
     return visible.slice(0, 120);
   }
@@ -61,47 +69,140 @@ export function titleFromHtml(html: string): string {
 export function descriptionFromHtml(html: string): string {
   const meta = html.match(/<meta\b[^>]*\bname\s*=\s*["']description["'][^>]*>/i);
   const fromName = meta?.[0] ? attributeValue(meta[0], "content") : null;
-  if (fromName?.trim()) {
-    return fromName.trim();
-  }
-  return SITE_TAGLINE;
+  const description = fromName ? decodeHtmlEntities(fromName).trim() : "";
+  return description || SITE_TAGLINE;
 }
 
-export function openGraphMetaTags(og: ShareOpenGraph): string {
-  const tags = [
-    ["og:site_name", SITE_TITLE],
-    ["og:title", og.title],
-    ["og:description", og.description],
-    ["og:type", "website"],
-    ["og:url", og.pageUrl],
-    ["og:image", og.imageUrl],
-    ["og:image:type", "image/png"],
-    ["og:image:width", String((og.imageSize ?? OPENGRAPH_SIZE).width)],
-    ["og:image:height", String((og.imageSize ?? OPENGRAPH_SIZE).height)],
+// Text read out of markup is plain text: decode it here, because it is
+// escaped again when it is written into a tag.
+function textOf(markup: string | undefined): string {
+  if (!markup) {
+    return "";
+  }
+  return decodeHtmlEntities(markup.replace(/<[^>]+>/g, " "))
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+const NAMED_ENTITIES: Record<string, string> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  nbsp: "\u00a0",
+};
+
+export function decodeHtmlEntities(text: string): string {
+  return text.replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/gi, (entity, name: string) => {
+    if (name.startsWith("#")) {
+      const code =
+        name[1] === "x" || name[1] === "X"
+          ? Number.parseInt(name.slice(2), 16)
+          : Number.parseInt(name.slice(1), 10);
+      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : entity;
+    }
+    return NAMED_ENTITIES[name.toLowerCase()] ?? entity;
+  });
+}
+
+// Tags whose content is an address; an author's relative one is resolved
+// against the page, since they cannot know the share's URL in advance.
+const ADDRESS_TAGS = new Set([
+  "og:url",
+  "og:image",
+  "og:image:url",
+  "og:image:secure_url",
+  "twitter:image",
+  "twitter:image:src",
+]);
+const AUTHOR_IMAGE_TAGS = ["og:image", "og:image:url", "og:image:secure_url"];
+// Our image's details describe our image, so they go only with our image.
+const OUR_IMAGE_TAGS = new Set([
+  "og:image",
+  "og:image:type",
+  "og:image:width",
+  "og:image:height",
+  "twitter:image",
+]);
+
+export function openGraphMetaTags(og: ShareOpenGraph, authorTags = new Set<string>()): string {
+  const size = og.imageSize ?? OPENGRAPH_SIZE;
+  const authorImage = AUTHOR_IMAGE_TAGS.some((key) => authorTags.has(key));
+  const tags: [attribute: "property" | "name", key: string, content: string][] = [
+    ["property", "og:site_name", SITE_TITLE],
+    ["property", "og:title", og.title],
+    ["property", "og:description", og.description],
+    ["property", "og:type", "website"],
+    ["property", "og:url", og.pageUrl],
+    ["property", "og:image", og.imageUrl],
+    ["property", "og:image:type", "image/png"],
+    ["property", "og:image:width", String(size.width)],
+    ["property", "og:image:height", String(size.height)],
+    ["name", "twitter:card", "summary_large_image"],
+    ["name", "twitter:image", og.imageUrl],
   ];
-  const properties = tags
+  return tags
+    .filter(([, key]) => !authorTags.has(key) && !(authorImage && OUR_IMAGE_TAGS.has(key)))
     .map(
-      ([property, content]) =>
-        `<meta property="${escapeAttr(property)}" content="${escapeAttr(content)}">`,
+      ([attribute, key, content]) =>
+        `<meta ${attribute}="${escapeAttr(key)}" content="${escapeAttr(content)}">`,
     )
     .join("");
-  return `${properties}<meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${escapeAttr(og.imageUrl)}">`;
 }
 
+/**
+ * Adds the preview tags a page is missing. An author's own og:* and
+ * twitter:* tags are kept and win; only what they left out is filled in.
+ */
 export function withOpenGraphMeta(html: string, og: ShareOpenGraph): string {
-  const tags = openGraphMetaTags(og);
-  if (/<head[\s>]/i.test(html)) {
-    return html.replace(/<head([^>]*)>/i, `<head$1>${tags}`);
+  const authorTags = new Set<string>();
+  const page = html.replace(/<meta\b[^>]*>/gi, (tag) => {
+    const key = (attributeValue(tag, "property") ?? attributeValue(tag, "name"))
+      ?.trim()
+      .toLowerCase();
+    if (!key || !/^(?:og|twitter):/.test(key)) {
+      return tag;
+    }
+    authorTags.add(key);
+    return ADDRESS_TAGS.has(key) ? withAbsoluteContent(tag, og.pageUrl) : tag;
+  });
+  const tags = openGraphMetaTags(og, authorTags);
+  if (!tags) {
+    return page;
   }
-  if (/<html[\s>]/i.test(html)) {
-    return html.replace(/<html([^>]*)>/i, `<html$1><head>${tags}</head>`);
+  if (/<head[\s>]/i.test(page)) {
+    return page.replace(/<head([^>]*)>/i, `<head$1>${tags}`);
   }
-  return `<!DOCTYPE html><html lang="en-GB"><head><meta charset="utf-8">${tags}</head><body>${html}</body></html>`;
+  if (/<html[\s>]/i.test(page)) {
+    return page.replace(/<html([^>]*)>/i, `<html$1><head>${tags}</head>`);
+  }
+  return `<!DOCTYPE html><html lang="en-GB"><head><meta charset="utf-8">${tags}</head><body>${page}</body></html>`;
 }
 
+function withAbsoluteContent(tag: string, pageUrl: string): string {
+  const content = attributeValue(tag, "content");
+  if (content === null) {
+    return tag;
+  }
+  let absolute: string;
+  try {
+    absolute = new URL(decodeHtmlEntities(content).trim(), pageUrl).href;
+  } catch {
+    return tag;
+  }
+  return tag.replace(/\bcontent\s*=\s*(["'])[^"']*\1/i, () => `content="${escapeAttr(absolute)}"`);
+}
+
+/**
+ * Inlines the page's own stylesheets and images so a screenshot can be taken
+ * with the network shut. Relative addresses resolve from `pagePath`'s folder,
+ * and those inside a stylesheet from the stylesheet's folder, as a browser would.
+ */
 export async function inlineLocalShareAssets(
   html: string,
   load: (path: string) => Promise<StoredFile | null>,
+  pagePath = "index.html",
 ): Promise<string> {
   const cache = new Map<string, Promise<StoredFile | null>>();
   const skipped = new Set<string>();
@@ -137,7 +238,7 @@ export async function inlineLocalShareAssets(
       return tag;
     }
     const href = attributeValue(tag, "href");
-    const path = href ? localSharePath(href) : null;
+    const path = href ? localSharePath(href, pagePath) : null;
     if (!path) {
       return tag;
     }
@@ -145,13 +246,13 @@ export async function inlineLocalShareAssets(
     if (!file) {
       return tag;
     }
-    const css = await inlineCssUrls(new TextDecoder().decode(file.bytes), loadOnce);
+    const css = await inlineCssUrls(new TextDecoder().decode(file.bytes), loadOnce, path);
     return `<style>${css}</style>`;
   });
 
   const withImages = await replaceAsync(withSheets, /<img\b[^>]*>/gi, async (tag) => {
     const src = attributeValue(tag, "src");
-    const path = src ? localSharePath(src) : null;
+    const path = src ? localSharePath(src, pagePath) : null;
     if (!path) {
       return tag;
     }
@@ -162,16 +263,17 @@ export async function inlineLocalShareAssets(
     return tag.replace(/\bsrc\s*=\s*["'][^"']*["']/i, `src="${asDataUri(file)}"`);
   });
 
-  return inlineCssUrls(withImages, loadOnce);
+  return inlineCssUrls(withImages, loadOnce, pagePath);
 }
 
 async function inlineCssUrls(
   css: string,
   load: (path: string) => Promise<StoredFile | null>,
+  fromPath: string,
 ): Promise<string> {
   return replaceAsync(css, /url\(\s*(['"]?)([^'")]+)\1\s*\)/gi, async (match) => {
     const raw = match.replace(/^url\(\s*['"]?/i, "").replace(/['"]?\s*\)$/i, "");
-    const path = localSharePath(raw);
+    const path = localSharePath(raw, fromPath);
     if (!path) {
       return match;
     }
@@ -183,7 +285,11 @@ async function inlineCssUrls(
   });
 }
 
-export function localSharePath(href: string): string | null {
+/**
+ * The share path `href` points at from the file at `fromPath`, or null for a
+ * remote, inline, or out-of-share address. A leading slash means the share root.
+ */
+export function localSharePath(href: string, fromPath = "index.html"): string | null {
   const trimmed = href.trim();
   if (
     trimmed === "" ||
@@ -197,7 +303,22 @@ export function localSharePath(href: string): string | null {
   if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed) || trimmed.startsWith("//")) {
     return null;
   }
-  return normalizeSharePath(trimmed.split("?")[0]?.split("#")[0] ?? trimmed);
+  const target = (trimmed.split("?")[0]?.split("#")[0] ?? trimmed).replaceAll("\\", "/");
+  const parts = target.startsWith("/") ? [] : fromPath.split("/").slice(0, -1);
+  for (const part of target.split("/")) {
+    if (part === "" || part === ".") {
+      continue;
+    }
+    if (part === "..") {
+      if (parts.length === 0) {
+        return null;
+      }
+      parts.pop();
+      continue;
+    }
+    parts.push(part);
+  }
+  return normalizeSharePath(parts.join("/"));
 }
 
 function asDataUri(file: StoredFile): string {
