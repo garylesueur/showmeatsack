@@ -20,6 +20,8 @@ export type ShareRecord = {
    * access, and it is never returned to callers. Absent on anonymous shares.
    */
   account?: string;
+  /** Custom domains showing this share. While there is one, the share does not expire. */
+  domains?: string[];
 };
 
 export type ShareStore = {
@@ -46,7 +48,7 @@ export function createMemoryShareStore(): ShareStore {
 
 export type KvClient = {
   get: <T>(key: string) => Promise<T | null>;
-  set: (key: string, value: ShareRecord, opts: { ex: number }) => Promise<unknown>;
+  set: (key: string, value: unknown, opts?: { ex: number }) => Promise<unknown>;
   del: (key: string) => Promise<unknown>;
 };
 
@@ -57,6 +59,11 @@ function shareKey(id: string): string {
 export function createRedisShareStore(kv: KvClient, now: () => Date): ShareStore {
   return {
     async save(share: ShareRecord): Promise<void> {
+      if (share.domains?.length) {
+        // A plain set also clears the expiry an earlier save put on the key.
+        await kv.set(shareKey(share.id), share);
+        return;
+      }
       const ttlMs = Date.parse(share.expiresAt) - now().getTime();
       const ex = Math.max(60, Math.ceil(ttlMs / 1000) + 24 * 60 * 60);
       await kv.set(shareKey(share.id), share, { ex });

@@ -17,3 +17,5 @@ R2_ACCESS_KEY_ID=op://${OP_VAULT:-mep374l3cpdtzwibf5fswsimbi}/kurrh2l5nm5jd2ajqc
 R2_SECRET_ACCESS_KEY=op://${OP_VAULT:-mep374l3cpdtzwibf5fswsimbi}/kurrh2l5nm5jd2ajqchctrls4q/R2_SECRET_ACCESS_KEY
 R2_BUCKET_NAME=op://${OP_VAULT:-mep374l3cpdtzwibf5fswsimbi}/kurrh2l5nm5jd2ajqchctrls4q/R2_BUCKET_NAME
 BLOB_READ_WRITE_TOKEN=op://${OP_VAULT:-mep374l3cpdtzwibf5fswsimbi}/kurrh2l5nm5jd2ajqchctrls4q/BLOB_READ_WRITE_TOKEN
+# Lets the operator attach custom domains (pnpm domain). Empty turns that off.
+OPERATOR_TOKEN=

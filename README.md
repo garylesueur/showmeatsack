@@ -132,6 +132,35 @@ to these origins. The move redeploys the existing production sources with update
 public-origin configuration; unfinished changes in local product checkouts are
 not part of the release.
 
+### Custom domains
+
+A custom domain can show one published page at its root. Only the operator can
+attach one; there is no self-serve yet (see
+`specs/sharing/domains/custom-domains.md`).
+
+```bash
+pnpm domain attach example.com https://s.imeatsack.com/s/…/   # or just the share ID
+pnpm domain status example.com
+pnpm domain detach example.com
+```
+
+The first time you use a domain, also add it to the Show Vercel project
+(`vercel domains add example.com`) and set the DNS record Vercel gives you.
+Vercel issues and renews the certificate. Attach `www` separately if you want
+it, or redirect it in Vercel.
+
+- Attaching again with another page repoints the domain.
+- A page does not expire while a domain shows it. When its last domain is
+  detached or repointed, it expires 30 days later.
+- The page's own `s.imeatsack.com` link keeps working throughout.
+- Search engines may list the page at the domain, but not at its view link.
+- Pages can contain untrusted HTML. Do not attach a subdomain of a domain that
+  also carries a sign-in or an app.
+
+The command needs `OPERATOR_TOKEN`: any long random value, saved as a field on
+the Production 1Password item and pushed with `pnpm env:vercel production`.
+Without it on the server, nobody can attach a domain.
+
 ## Secrets
 
 Three 1Password items live in the **Agents** vault: `show.imeatsack.com

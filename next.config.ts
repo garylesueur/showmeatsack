@@ -43,6 +43,13 @@ const nextConfig: NextConfig = {
     return [
       {
         source: "/",
+        // Not on a custom domain, whose homepage is somebody's article.
+        has: [
+          {
+            type: "host",
+            value: "(?:.*\\.)?(?:imeatsack\\.com|vercel\\.app|localhost)",
+          },
+        ],
         headers: [
           {
             key: "Link",

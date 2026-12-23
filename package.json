@@ -6,6 +6,7 @@
     "dev": "next dev",
     "dev:op": "op run --env-file=.env.development.tpl -- next dev",
     "env": "op inject -i .env.development.tpl -o .env.local",
+    "domain": "node scripts/domain.mjs",
     "env:vercel": "bash scripts/sync-vercel-env.sh",
     "build": "node scripts/sync-icons.mjs && node scripts/sync-skill.mjs && node brand/scripts/sync-brand.mjs && node scripts/sync-table-viewer.mjs && next build",
     "start": "next start",

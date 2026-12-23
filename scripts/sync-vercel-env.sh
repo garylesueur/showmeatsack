@@ -33,6 +33,7 @@ keys=(
   R2_SECRET_ACCESS_KEY
   R2_BUCKET_NAME
   BLOB_READ_WRITE_TOKEN
+  OPERATOR_TOKEN
 )
 
 echo "Pushing 1Password item ${item} → Vercel ${target}" >&2

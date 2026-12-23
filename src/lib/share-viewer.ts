@@ -72,10 +72,10 @@ const VIEWER_SCRIPT = String.raw`
   else mount();
 })();`;
 
-export function withShareViewer(html: string, shareId: string, revision?: string): string {
+export function withShareViewer(html: string, revisionPath: string, revision?: string): string {
   const config = JSON.stringify({
     productOrigin: publicOrigin(),
-    revisionPath: `/s/${encodeURIComponent(shareId)}/`,
+    revisionPath,
     revision,
   }).replace(/</g, "\\u003c");
   // Resolve against the actual view origin, independent of an uploaded <base> tag.

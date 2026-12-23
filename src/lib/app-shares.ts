@@ -2,7 +2,9 @@ import { blobStoreAvailable, createBlobFileStore } from "./blob-file-store";
 import { createMemoryFileStore, type FileStore } from "./file-store";
 import { publicOrigin, viewPublicOrigin } from "./public-origin";
 import { createR2FileStoreFromEnv } from "./r2-file-store";
-import { createMemoryShareStore, createRedisShareStore } from "./share-store";
+import { createDomainService, type DomainService } from "./domains";
+import { createMemoryDomainStore, createRedisDomainStore, type DomainStore } from "./domain-store";
+import { createMemoryShareStore, createRedisShareStore, type ShareStore } from "./share-store";
 import {
   createShareId,
   createShareService,
@@ -15,19 +17,40 @@ export type ShareService = ReturnType<typeof createShareService>;
 
 const globalForShares = globalThis as typeof globalThis & {
   showmeatsackShares?: ShareService;
+  showmeatsackDomains?: DomainService;
+  showmeatsackStores?: { shares: ShareStore; domains: DomainStore };
 };
+
+const now = () => new Date();
+
+/** Both services must see the same records, including in memory on a laptop. */
+function defaultStores(): { shares: ShareStore; domains: DomainStore } {
+  if (!globalForShares.showmeatsackStores) {
+    const kv = createUpstashKvFromEnv();
+    globalForShares.showmeatsackStores = kv
+      ? { shares: createRedisShareStore(kv, now), domains: createRedisDomainStore(kv) }
+      : { shares: createMemoryShareStore(), domains: createMemoryDomainStore() };
+  }
+  return globalForShares.showmeatsackStores;
+}
+
+export function getDefaultDomainService(): DomainService {
+  globalForShares.showmeatsackDomains ??= createDomainService({
+    ...defaultStores(),
+    now,
+    productOrigin: publicOrigin(),
+    viewOrigin: viewPublicOrigin(),
+  });
+  return globalForShares.showmeatsackDomains;
+}
 
 export function getDefaultShareService(): ShareService {
   if (globalForShares.showmeatsackShares) {
     return globalForShares.showmeatsackShares;
   }
 
-  const kv = createUpstashKvFromEnv();
-  const now = () => new Date();
-  const store = kv ? createRedisShareStore(kv, now) : createMemoryShareStore();
-
   const service = createShareService({
-    store,
+    store: defaultStores().shares,
     files: createConfiguredFileStore(),
     now,
     createId: createShareId,

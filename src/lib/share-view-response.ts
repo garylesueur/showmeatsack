@@ -65,7 +65,27 @@ export const INTERNAL_ERROR_SHARE_HTML = `<!doctype html>
 export type ViewResponseContext = {
   request: Request;
   shareId: string;
+  /** Set when the share is the homepage of a custom domain, e.g. https://example.com */
+  domainOrigin?: string;
 };
+
+function revisionPath(context: ViewResponseContext): string {
+  return context.domainOrigin ? "/" : `/s/${encodeURIComponent(context.shareId)}/`;
+}
+
+function openGraphUrls(
+  context: ViewResponseContext,
+  pagePath: string,
+): { pageUrl: string; imageUrl: string } {
+  const urls = shareOpenGraphUrls(viewPublicOrigin(), context.shareId, pagePath);
+  if (!context.domainOrigin) {
+    return urls;
+  }
+  // The page is named at its own domain. The picture stays on the view host,
+  // where the renderer is.
+  const { pageUrl: shareRoot } = shareOpenGraphUrls(viewPublicOrigin(), context.shareId);
+  return { ...urls, pageUrl: `${context.domainOrigin}/${urls.pageUrl.slice(shareRoot.length)}` };
+}
 
 function htmlPage(status: number, body: string): Response {
   return new Response(body, {
@@ -94,7 +114,7 @@ export function responseForView(result: ViewResult, context?: ViewResponseContex
     const markdown = new TextDecoder().decode(result.bytes);
     const html = renderMarkdownDocument(markdown);
     if (context && isLinkPreviewCrawler(context.request.headers.get("user-agent"))) {
-      const urls = shareOpenGraphUrls(viewPublicOrigin(), context.shareId, result.path);
+      const urls = openGraphUrls(context, result.path);
       const withMeta = withOpenGraphMeta(html, {
         title: titleFromHtml(html),
         description: descriptionFromHtml(html),
@@ -103,7 +123,10 @@ export function responseForView(result: ViewResult, context?: ViewResponseContex
       });
       return htmlPage(200, withMeta);
     }
-    return htmlPage(200, context ? withShareViewer(html, context.shareId, result.revision) : html);
+    return htmlPage(
+      200,
+      context ? withShareViewer(html, revisionPath(context), result.revision) : html,
+    );
   }
 
   const isHtml = result.contentType.toLowerCase().includes("text/html");
@@ -115,7 +138,7 @@ export function responseForView(result: ViewResult, context?: ViewResponseContex
     html &&
     (result.preview || isLinkPreviewCrawler(context.request.headers.get("user-agent")))
   ) {
-    const urls = shareOpenGraphUrls(viewPublicOrigin(), context.shareId, result.path);
+    const urls = openGraphUrls(context, result.path);
     const withMeta = withOpenGraphMeta(html, {
       title: result.preview?.title ?? titleFromHtml(html),
       description: result.preview?.description ?? descriptionFromHtml(html),
@@ -127,11 +150,14 @@ export function responseForView(result: ViewResult, context?: ViewResponseContex
       200,
       isLinkPreviewCrawler(context.request.headers.get("user-agent"))
         ? withMeta
-        : withShareViewer(withMeta, context.shareId, result.revision),
+        : withShareViewer(withMeta, revisionPath(context), result.revision),
     );
   }
   if (html && (context || legacyMarkdown)) {
-    return htmlPage(200, context ? withShareViewer(html, context.shareId, result.revision) : html);
+    return htmlPage(
+      200,
+      context ? withShareViewer(html, revisionPath(context), result.revision) : html,
+    );
   }
 
   return new Response(Buffer.from(result.bytes), {

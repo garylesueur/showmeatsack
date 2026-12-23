@@ -14,6 +14,11 @@ export function middleware(request: NextRequest): NextResponse {
   if (decision.kind === "redirect") {
     return NextResponse.redirect(decision.location, 308);
   }
+  if (decision.kind === "custom_domain") {
+    const url = request.nextUrl.clone();
+    url.pathname = decision.pathname;
+    return NextResponse.rewrite(url);
+  }
   if (decision.kind === "not_found") {
     return new NextResponse("Not found.", { status: 404 });
   }
@@ -21,5 +26,5 @@ export function middleware(request: NextRequest): NextResponse {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
+  matcher: ["/((?!_next/static|_next/image).*)"],
 };
