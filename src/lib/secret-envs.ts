@@ -12,8 +12,6 @@ export type VercelSecretEnv = "preview" | "production";
 export type SecretEnv = LocalSecretEnv | VercelSecretEnv;
 
 export const secretKeys = [
-  "KV_REST_API_URL",
-  "KV_REST_API_TOKEN",
   "R2_ACCOUNT_ID",
   "R2_ACCESS_KEY_ID",
   "R2_SECRET_ACCESS_KEY",
