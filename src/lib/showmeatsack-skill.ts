@@ -66,7 +66,10 @@ share.
    chat for you.
 3. The view link *is* the page. HTML and zip sites have no show.imeatsack.com
    chrome, and scripts and styles are not stripped. Markdown is shown as a
-   formatted document; nothing in that document runs.
+   formatted document; nothing in that document runs. A link to any page
+   of a zip site (\`viewUrl\` plus \`about.html\`) unfurls in chat apps with
+   that page's own title, description and picture. Your own \`og:*\` and
+   \`twitter:*\` tags win; a relative \`og:image\` such as \`card.png\` works.
 4. To replace or delete, call the same tool with action \`replace\` or
    \`delete\`, passing \`shareId\` and \`manageToken\`. Replace keeps the view
    link. Status uses the same secrets.

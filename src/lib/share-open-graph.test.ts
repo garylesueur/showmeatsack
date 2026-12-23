@@ -85,4 +85,32 @@ describe("share Open Graph", () => {
       "Quarterly chart",
     );
   });
+
+  it("B17 — text taken from the page is not escaped twice", () => {
+    const html = withOpenGraphMeta("<p>x</p>", {
+      title: titleFromHtml("<title>A &amp; B &lt;3 &#39;C&#x27;</title>"),
+      description: descriptionFromHtml(`<meta name="description" content="Q&amp;A">`),
+      imageUrl: "https://show.imeatsack.com/s/shareid1/opengraph-image",
+      pageUrl: "https://show.imeatsack.com/s/shareid1/",
+    });
+    expect(titleFromHtml("<title>A &amp; B &lt;3 &#39;C&#x27;</title>")).toBe("A & B <3 'C'");
+    expect(html).toContain('property="og:title" content="A &amp; B &lt;3 \'C\'"');
+    expect(html).toContain('property="og:description" content="Q&amp;A"');
+    expect(html).not.toContain("&amp;amp;");
+  });
+
+  it("B17 — assets resolve from the page's own folder", async () => {
+    const loads: string[] = [];
+    await inlineLocalShareAssets(
+      `<link rel="stylesheet" href="../style.css"><img src="pic.png"><img src="/top.png"><img src="../../escape.png">`,
+      async (path) => {
+        loads.push(path);
+        return path.endsWith(".css")
+          ? { bytes: new TextEncoder().encode("a{}"), contentType: "text/css" }
+          : png;
+      },
+      "blog/post.html",
+    );
+    expect(loads.toSorted()).toEqual(["blog/pic.png", "style.css", "top.png"]);
+  });
 });

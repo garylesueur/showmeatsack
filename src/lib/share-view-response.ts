@@ -94,7 +94,7 @@ export function responseForView(result: ViewResult, context?: ViewResponseContex
     const markdown = new TextDecoder().decode(result.bytes);
     const html = renderMarkdownDocument(markdown);
     if (context && isLinkPreviewCrawler(context.request.headers.get("user-agent"))) {
-      const urls = shareOpenGraphUrls(viewPublicOrigin(), context.shareId);
+      const urls = shareOpenGraphUrls(viewPublicOrigin(), context.shareId, result.path);
       const withMeta = withOpenGraphMeta(html, {
         title: titleFromHtml(html),
         description: descriptionFromHtml(html),
@@ -115,7 +115,7 @@ export function responseForView(result: ViewResult, context?: ViewResponseContex
     html &&
     (result.preview || isLinkPreviewCrawler(context.request.headers.get("user-agent")))
   ) {
-    const urls = shareOpenGraphUrls(viewPublicOrigin(), context.shareId);
+    const urls = shareOpenGraphUrls(viewPublicOrigin(), context.shareId, result.path);
     const withMeta = withOpenGraphMeta(html, {
       title: result.preview?.title ?? titleFromHtml(html),
       description: result.preview?.description ?? descriptionFromHtml(html),

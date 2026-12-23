@@ -3,7 +3,12 @@ import { renderMarkdownDocument } from "@/lib/markdown-document";
 import { markdownFromLegacyShell } from "@/lib/legacy-markdown-shell";
 import { getDefaultShareService } from "@/lib/app-shares";
 import { shareFallbackCard } from "@/lib/share-fallback-card";
-import { descriptionFromHtml, inlineLocalShareAssets, titleFromHtml } from "@/lib/share-open-graph";
+import {
+  descriptionFromHtml,
+  inlineLocalShareAssets,
+  isSharePageContentType,
+  titleFromHtml,
+} from "@/lib/share-open-graph";
 import { screenshotHtmlPreview } from "@/lib/share-preview-image";
 import { sharePreviewCaptures } from "@/lib/share-preview-limit";
 import { responseForView } from "@/lib/share-view-response";
@@ -21,24 +26,30 @@ const PREVIEW_IMAGE_HEADERS = {
   "X-Robots-Tag": "noindex, nofollow",
 };
 
+// `?page=` names the page to picture, so each page of a multi-page share has
+// its own preview. Without it, the front page is pictured.
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ shareId: string }> },
 ): Promise<Response> {
   const { shareId } = await context.params;
+  const requested = new URL(request.url).searchParams.get("page") || "index.html";
   const shares = getDefaultShareService();
-  const index = await shares.view(shareId, "index.html");
-  if (index.kind !== "file") {
-    return responseForView(index);
+  const page = await shares.view(shareId, requested);
+  if (page.kind !== "file") {
+    return responseForView(page);
+  }
+  if (!isSharePageContentType(page.contentType)) {
+    return responseForView({ kind: "not_found" });
   }
 
-  if (index.preview) {
-    const image = await shares.view(shareId, index.preview.path);
+  if (page.preview) {
+    const image = await shares.view(shareId, page.preview.path);
     return responseForView(image);
   }
 
-  const source = new TextDecoder().decode(index.bytes);
-  const markdown = isMarkdownContentType(index.contentType)
+  const source = new TextDecoder().decode(page.bytes);
+  const markdown = isMarkdownContentType(page.contentType)
     ? source
     : markdownFromLegacyShell(source);
   const html = markdown ? renderMarkdownDocument(markdown) : source;
@@ -56,13 +67,17 @@ export async function GET(
   }
 
   try {
-    const inlined = await inlineLocalShareAssets(html, async (path) => {
-      const file = await shares.view(shareId, path);
-      if (file.kind !== "file") {
-        return null;
-      }
-      return { bytes: file.bytes, contentType: file.contentType };
-    });
+    const inlined = await inlineLocalShareAssets(
+      html,
+      async (path) => {
+        const file = await shares.view(shareId, path);
+        if (file.kind !== "file") {
+          return null;
+        }
+        return { bytes: file.bytes, contentType: file.contentType };
+      },
+      page.path,
+    );
 
     const png = await screenshotHtmlPreview(inlined);
     return new Response(Buffer.from(png), {
@@ -70,7 +85,7 @@ export async function GET(
       headers: PREVIEW_IMAGE_HEADERS,
     });
   } catch (error) {
-    console.error("share preview capture failed", { shareId, error });
+    console.error("share preview capture failed", { shareId, page: page.path, error });
     return card();
   } finally {
     sharePreviewCaptures.leave();
