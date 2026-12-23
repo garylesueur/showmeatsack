@@ -120,8 +120,8 @@ flows:
         event: Fetch for a link preview
         to: page
         guard: The view link matches, the share is still live, and the fetcher is a link-preview crawler.
-        outcome: A QR share previews its generated code as defined in the QR publishing extension. For an uploaded page, the preview image is a picture of this share’s page; if a picture cannot be taken, the preview names that page from its title or visible text. A person in a browser sees the uploaded page with the small viewer badge and update notice; crawlers receive no viewer controls.
-        covers: [B17]
+        outcome: A QR share previews its generated code as defined in the QR publishing extension. For an uploaded page, the preview names and pictures the page that was linked — the front page, or another page inside a zip share — at that page's own address; if a picture cannot be taken, the preview names that page from its title or visible text. Preview tags the page already has are kept, and only missing ones are added. A person in a browser sees the uploaded page with the small viewer badge and update notice; crawlers receive no viewer controls.
+        covers: [B17, B25]
       - id: F2.T2
         from: open
         event: Open
